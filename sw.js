@@ -1,7 +1,8 @@
 // Service worker : met l'app en cache pour un usage 100 % hors ligne.
-// Incrémenter VERSION à chaque mise à jour des fichiers.
-const VERSION = 'renfo-v1';
-const FILES = ['./', 'index.html', 'app.js', 'data.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+// La version vient de version.js (source unique).
+importScripts('version.js');
+const VERSION = 'renfo-v' + self.APP_VERSION;
+const FILES = ['./', 'index.html', 'version.js', 'app.js', 'data.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

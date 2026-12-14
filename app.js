@@ -24,6 +24,7 @@ const I = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
 };
 
@@ -42,6 +43,7 @@ function load() {
   const seeded = new Set(S.seeded || []);
   DEFAULT_EXERCISES.forEach(e => { if (!seeded.has(e.id)) { S.exercises.push(clone(e)); seeded.add(e.id); } });
   S.seeded = [...seeded];
+  S.exercises.forEach(e => { if (e.how === undefined) Object.assign(e, (window.EX_INFO || {})[e.id] || { muscles: '', why: '', how: [] }); });
   const seededT = new Set(S.seededT || []);
   DEFAULT_TEMPLATES.forEach(t => { if (!seededT.has(t.id)) { S.templates.push(clone(t)); seededT.add(t.id); } });
   S.seededT = [...seededT];
@@ -124,6 +126,32 @@ $('#tabbar').addEventListener('click', e => {
 });
 function render() { ({ sessions: renderSessions, exercises: renderExercises, history: renderHistory, settings: renderSettings })[tab](); }
 
+// ───────────────────────── INFO (explication d'un exercice)
+function openInfo(ex, opts = {}) {
+  if (!ex) return;
+  const c = CATS[ex.cat];
+  const how = (ex.how || []).filter(Boolean);
+  const sh = sheet({
+    title: 'Explication', auto: true,
+    left: '<button class="btn" data-close>Fermer</button>',
+    right: opts.edit ? '<button class="btn" id="iEdit" style="color:var(--acc);font-weight:700">Modifier</button>' : '<span style="width:64px"></span>',
+  });
+  sh.body.innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${catBadge(ex.cat)}<span class="badge" style="background:var(--card2);color:var(--mut)">${esc(ex.zone)}</span><span class="badge" style="background:var(--card2);color:var(--mut)">${esc(ex.equip)}</span>${ex.uni ? '<span class="badge" style="background:var(--card2);color:var(--mut)">Unilatéral</span>' : ''}</div>
+    <h3 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.15">${esc(ex.name)}</h3>
+    ${opts.variation ? `<div class="mut" style="margin-top:4px;font-weight:600">Variante : ${esc(opts.variation)}</div>` : ''}
+    ${ex.why ? `<div class="card" style="margin-top:14px;border-left:3px solid ${c.color};border-radius:12px"><div class="small mut" style="font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Pourquoi</div>${esc(ex.why)}</div>` : ''}
+    ${how.length ? `<div class="sect" style="margin-top:18px">Comment faire</div><ol class="steps">${how.map(h => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
+    ${ex.note ? `<div class="sect">Point clé</div><div class="card" style="border-radius:12px">${esc(ex.note)}</div>` : ''}
+    ${ex.muscles ? `<div class="sect">Muscles travaillés</div><div class="mut">${esc(ex.muscles)}</div>` : ''}
+    ${ex.variations.length ? `<div class="sect">Variantes</div><div style="display:flex;flex-wrap:wrap;gap:6px">${ex.variations.map(v => `<span class="chip" style="height:30px;font-size:13px;${v === opts.variation ? 'background:var(--txt);color:var(--bg)' : ''}">${esc(v)}</span>`).join('')}</div>` : ''}
+    ${!how.length && !ex.why && !ex.note ? '<div class="empty" style="padding:20px">Pas encore d\'explication. Ajoute-la via « Modifier ».</div>' : ''}
+    <div style="height:8px"></div>`;
+  const ed = $('#iEdit', sh.el); if (ed) ed.onclick = () => { sh.close(); setTimeout(() => openExEditor(ex), 200); };
+  if (opts.onClose) { const obs = new MutationObserver(() => { if (!document.body.contains(sh.el)) { obs.disconnect(); opts.onClose(); } }); obs.observe($('#layer'), { childList: true }); }
+  return sh;
+}
+
 // ───────────────────────── SESSIONS
 function renderSessions() {
   const list = S.templates.map(t => {
@@ -138,13 +166,32 @@ function renderSessions() {
       <button class="play" data-run="${t.id}" aria-label="Lancer">${I.play}</button></div>`;
   }).join('');
   view.innerHTML = `<div class="vhead"><div><h1>Séances</h1><div class="sub">Construis, lance, enchaîne.</div></div><button class="iconbtn acc" id="newTpl" aria-label="Nouvelle séance">${I.plus}</button></div>
+    ${resumeBanner()}
     <div class="list">${list || '<div class="empty">Aucune séance. Crée la première avec +</div>'}</div>
     <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:22px">${Object.values(CATS).map(c => `<span class="small mut" style="display:inline-flex;align-items:center;gap:6px"><i class="dot" style="background:${c.color}"></i>${c.label}</span>`).join('')}</div>`;
   $('#newTpl').onclick = () => openBuilder(null);
+  const rs = $('#rsGo'); if (rs) rs.onclick = () => { const r = savedRun(); if (r) startRun(r.tpl, r); };
+  const rx = $('#rsStop'); if (rx) rx.onclick = async () => {
+    const r = savedRun(); if (!r) return;
+    const nDone = r.done.reduce((a, x) => a + x.length, 0);
+    if (!await ask(nDone ? `Arrêter cette séance ? Les ${nDone} série(s) faites seront enregistrées dans l'historique.` : 'Abandonner cette séance ?', nDone ? 'Arrêter et enregistrer' : 'Abandonner', true)) return;
+    if (nDone) { startRun(r.tpl, r); finishRun(false); } else { clearRun(); render(); }
+  };
   view.onclick = e => {
     const r = e.target.closest('[data-run]'); if (r) { e.stopPropagation(); startRun(S.templates.find(t => t.id === r.dataset.run)); return; }
     const ed = e.target.closest('[data-edit]'); if (ed) openBuilder(S.templates.find(t => t.id === ed.dataset.edit));
   };
+}
+
+function resumeBanner() {
+  const r = savedRun(); if (!r || R) return '';
+  const nDone = r.done.reduce((a, x) => a + x.length, 0), nTot = r.tpl.items.reduce((a, it) => a + it.sets, 0);
+  const ago = Math.round((Date.now() - r.savedAt) / 60000);
+  return `<div class="card" style="margin-bottom:14px;border:1.5px solid var(--acc)">
+    <div class="small" style="color:var(--acc);font-weight:800;text-transform:uppercase;letter-spacing:.06em">Séance en cours</div>
+    <div style="font-weight:700;font-size:17px;margin:4px 0 2px">${esc(r.tpl.name || 'Séance')}</div>
+    <div class="small mut">${nDone}/${nTot} séries faites · interrompue ${ago < 1 ? 'à l\'instant' : 'il y a ' + (ago < 60 ? ago + ' min' : Math.round(ago / 60) + ' h')}</div>
+    <div style="display:flex;gap:10px;margin-top:12px"><button class="btn acc" id="rsGo" style="flex:1">${I.play.replace('<svg', '<svg width="18" height="18"')} Reprendre</button><button class="btn" id="rsStop">Arrêter</button></div></div>`;
 }
 
 // ───────────────────────── BUILDER
@@ -164,7 +211,7 @@ function openBuilder(tpl) {
       const c = CATS[ex.cat].color;
       const varSel = ex.variations.length ? `<select class="inp" data-var="${i}"><option value="">Variante : standard</option>${ex.variations.map(v => `<option ${v === it.variation ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<div></div>`;
       return `<div class="item" style="--c:${c}" data-i="${i}">
-        <div class="item-top"><div class="nm"><b>${esc(ex.name)}</b><span>${CATS[ex.cat].label} · ${esc(ex.zone)}${ex.uni ? ' · unilatéral' : ''}</span></div>
+        <div class="item-top"><div class="nm" data-info="${i}" style="cursor:pointer"><b>${esc(ex.name)} <span class="ibtn">${I.info}</span></b><span>${CATS[ex.cat].label} · ${esc(ex.zone)}${ex.uni ? ' · unilatéral' : ''}</span></div>
           <div class="item-tools"><button data-a="up" data-i="${i}" aria-label="Monter">${I.up}</button><button data-a="down" data-i="${i}" aria-label="Descendre">${I.down}</button><button data-a="dup" data-i="${i}" aria-label="Dupliquer">${I.dup}</button><button data-a="del" data-i="${i}" aria-label="Supprimer">${I.trash}</button></div></div>
         <div class="item-grid">
           ${stepperHTML(i + ':sets', 'Séries', it.sets)}
@@ -193,6 +240,7 @@ function openBuilder(tpl) {
     save(); render();
   };
   sh.body.addEventListener('click', e => {
+    const inf = e.target.closest('[data-info]'); if (inf) { const it = d.items[+inf.dataset.info]; openInfo(exById(it.exId), { variation: it.variation }); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const i = +b.dataset.i, a = b.dataset.a;
     if (a === 'up' && i > 0) [d.items[i - 1], d.items[i]] = [d.items[i], d.items[i - 1]];
@@ -232,7 +280,7 @@ function openPicker(onDone) {
       const arr = filt.filter(e => e.cat === c); if (!arr.length) return '';
       return `<div class="sect"><i class="dot" style="background:${CATS[c].color}"></i>${CATS[c].label}</div><div class="list" style="gap:8px">${arr.map(e => {
         const n = sel.filter(x => x === e.id).length;
-        return `<div class="pk ${n ? 'on' : ''}" data-id="${e.id}"><div class="nm"><b>${esc(e.name)}</b><span>${esc(e.zone)} · ${esc(e.equip)} · ${e.mode === 'time' ? fmtShort(e.duration) : e.reps + ' reps'}</span></div><div class="ck">${n ? (n > 1 ? n : I.check.replace('<svg', '<svg width="15" height="15"')) : ''}</div></div>`;
+        return `<div class="pk ${n ? 'on' : ''}" data-id="${e.id}"><div class="nm"><b>${esc(e.name)}</b><span>${esc(e.zone)} · ${esc(e.equip)} · ${e.mode === 'time' ? fmtShort(e.duration) : e.reps + ' reps'}</span></div><button class="ibtn big" data-pinfo="${e.id}" aria-label="Explication">${I.info}</button><div class="ck">${n ? (n > 1 ? n : I.check.replace('<svg', '<svg width="15" height="15"')) : ''}</div></div>`;
       }).join('')}</div>`;
     }).join('');
     $('#pkList', sh.body).innerHTML = groups || '<div class="empty">Aucun exercice trouvé.</div>';
@@ -244,6 +292,7 @@ function openPicker(onDone) {
   $('#pkQ', sh.body).oninput = e => { q = e.target.value; draw(); };
   sh.body.addEventListener('click', e => {
     const c = e.target.closest('[data-c]'); if (c) { cat = c.dataset.c; $$('.chip', sh.body).forEach(x => x.classList.toggle('on', x === c)); draw(); return; }
+    const pi = e.target.closest('[data-pinfo]'); if (pi) { openInfo(exById(pi.dataset.pinfo)); return; }
     const p = e.target.closest('.pk'); if (p) { const id = p.dataset.id; const i = sel.indexOf(id); if (i >= 0) sel.splice(i, 1); else sel.push(id); draw(); }
   });
   $('#pkOk', sh.el).onclick = () => { sh.close(); if (sel.length) onDone(sel); };
@@ -270,13 +319,13 @@ function renderExercises() {
   $('#newEx').onclick = () => openExEditor(null);
   view.onclick = e => {
     const c = e.target.closest('[data-c]'); if (c) { exCat = c.dataset.c; $$('.chip', view).forEach(x => x.classList.toggle('on', x === c)); draw(); return; }
-    const r = e.target.closest('[data-ex]'); if (r) openExEditor(exById(r.dataset.ex));
+    const r = e.target.closest('[data-ex]'); if (r) openInfo(exById(r.dataset.ex), { edit: true });
   };
 }
 
 function openExEditor(ex) {
   const isNew = !ex;
-  const d = ex ? clone(ex) : { id: 'u-' + uid(), name: '', cat: exCat !== 'all' ? exCat : 'renfo', zone: '', equip: 'Poids du corps', mode: 'reps', sets: 3, reps: 12, duration: 30, rest: 45, uni: false, variations: [], note: '' };
+  const d = ex ? clone(ex) : { id: 'u-' + uid(), name: '', cat: exCat !== 'all' ? exCat : 'renfo', zone: '', equip: 'Poids du corps', mode: 'reps', sets: 3, reps: 12, duration: 30, rest: 45, uni: false, variations: [], note: '', why: '', muscles: '', how: [] };
   const zones = [...new Set(S.exercises.map(e => e.zone))].sort();
   const sh = sheet({
     title: isNew ? 'Nouvel exercice' : 'Exercice',
@@ -298,9 +347,12 @@ function openExEditor(ex) {
         ${stepperHTML('rest', 'Repos', fmtT(d.rest))}</div></div>
       <div class="group" style="margin-bottom:16px"><div class="setrow"><div><b style="font-weight:600">Unilatéral</b><div class="small mut">Chaque côté (gauche puis droite)</div></div><label class="switch"><input type="checkbox" id="eUni" ${d.uni ? 'checked' : ''}><span></span></label></div></div>
       <div class="field"><label>Variantes (une par ligne)</label><textarea class="inp" id="eVar" placeholder="Classique&#10;Unipodal&#10;Avec haltère">${esc(d.variations.join('\n'))}</textarea></div>
-      <div class="field"><label>Consigne / note</label><textarea class="inp" id="eNote" style="min-height:70px" placeholder="Points techniques…">${esc(d.note)}</textarea></div>
+      <div class="field"><label>Pourquoi (intérêt)</label><input class="inp" id="eWhy" value="${esc(d.why || '')}" placeholder="Ex. Stabilise le bassin en course"></div>
+      <div class="field"><label>Comment faire (une étape par ligne)</label><textarea class="inp" id="eHow" placeholder="Position de départ&#10;Mouvement&#10;Retour">${esc((d.how || []).join('\n'))}</textarea></div>
+      <div class="field"><label>Muscles travaillés</label><input class="inp" id="eMus" value="${esc(d.muscles || '')}" placeholder="Ex. Fessiers, ischios"></div>
+      <div class="field"><label>Point clé</label><textarea class="inp" id="eNote" style="min-height:70px" placeholder="Points techniques…">${esc(d.note)}</textarea></div>
       ${!isNew ? '<button class="btn block danger" id="eDel" style="margin-top:8px">Supprimer l\'exercice</button>' : ''}`;
-    const grab = () => { d.name = $('#eName').value; d.zone = $('#eZone').value; d.equip = $('#eEquip').value; d.uni = $('#eUni').checked; d.variations = $('#eVar').value.split('\n').map(s => s.trim()).filter(Boolean); d.note = $('#eNote').value; };
+    const grab = () => { d.name = $('#eName').value; d.zone = $('#eZone').value; d.equip = $('#eEquip').value; d.uni = $('#eUni').checked; d.variations = $('#eVar').value.split('\n').map(s => s.trim()).filter(Boolean); d.note = $('#eNote').value; d.why = $('#eWhy').value.trim(); d.muscles = $('#eMus').value.trim(); d.how = $('#eHow').value.split('\n').map(s => s.trim()).filter(Boolean); };
     $('#eCat').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; grab(); d.cat = b.dataset.v; draw(); };
     $('#eMode').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; grab(); d.mode = b.dataset.v; draw(); };
     sh._grab = grab;
@@ -390,7 +442,9 @@ function renderSettings() {
       <div class="setrow"><div><b style="font-weight:600">Importer</b><div class="small mut">Remplace les données actuelles</div></div><button class="btn sm" id="imp">Importer</button><input type="file" id="impF" accept="application/json,.json" class="hidden"></div>
       <div class="setrow"><div><b style="font-weight:600;color:var(--danger)">Tout réinitialiser</b></div><button class="btn sm danger" id="reset">Effacer</button></div>
     </div>
-    <p class="small mut" style="text-align:center;margin:26px 0 0;line-height:1.5">Renfo · fonctionne hors ligne<br>Données stockées uniquement sur ce téléphone. Exporte de temps en temps.</p>`;
+    <div class="sect">Nouveautés</div>
+    <div class="group">${(window.APP_CHANGELOG || []).map((c, i) => `<div class="setrow" style="display:block"><b style="font-weight:700">v${c.v}</b> <span class="small mut">· ${c.d}${i === 0 ? ' · version actuelle' : ''}</span><ul class="small mut chlog">${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    <p class="small mut" style="text-align:center;margin:26px 0 0;line-height:1.5"><b style="color:var(--txt)">Renfo v${esc(window.APP_VERSION)}</b> · fonctionne hors ligne<br>Données stockées uniquement sur ce téléphone. Exporte de temps en temps.</p>`;
   view.onclick = null;
   view.onchange = e => { const k = e.target.dataset.set; if (k) { st[k] = e.target.checked; save(); } };
   bindSteppers(view, (k, d) => { st[k] = Math.max(k === 'prep' ? 0 : 0, Math.min(60, st[k] + d * 5)); if (k === 'switchSide') st[k] = Math.max(0, Math.min(30, st[k])); save(); return fmtT(st[k]); });
@@ -403,8 +457,8 @@ function renderSettings() {
   };
   $('#restT').onclick = () => { let n = 0; DEFAULT_TEMPLATES.forEach(t => { if (!S.templates.some(x => x.id === t.id)) { S.templates.push(clone(t)); n++; } }); save(); toast(n ? `${n} modèle(s) ajouté(s)` : 'Tous les modèles sont déjà là'); };
   $('#exp').onclick = async () => {
-    const name = `renfo-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
-    const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+    const name = `renfo-v${window.APP_VERSION}-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+    const blob = new Blob([JSON.stringify({ ...S, appVersion: window.APP_VERSION, exportedAt: new Date().toISOString() }, null, 1)], { type: 'application/json' });
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde Renfo' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -412,7 +466,7 @@ function renderSettings() {
   $('#imp').onclick = () => $('#impF').click();
   $('#impF').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (!d.exercises || !d.templates) throw 0; if (!await ask('Remplacer toutes les données actuelles par ce fichier ?', 'Importer', true)) return; S = d; load(); save(); render(); toast('Données importées'); }
+    try { const d = JSON.parse(await f.text()); if (!d.exercises || !d.templates) throw 0; if (!await ask('Remplacer toutes les données actuelles par ce fichier ?', 'Importer', true)) return; delete d.appVersion; delete d.exportedAt; localStorage.setItem(KEY, JSON.stringify(d)); load(); render(); toast('Données importées'); }
     catch { toast('Fichier invalide'); }
   };
   $('#reset').onclick = async () => { if (await ask('Effacer toutes les données (séances, historique, exercices perso) ?', 'Tout effacer', true)) { localStorage.removeItem(KEY); load(); render(); toast('Réinitialisé'); } };
@@ -475,20 +529,37 @@ function buildSteps(tpl) {
   return { steps, items };
 }
 
-function startRun(tpl) {
+// ── Sauvegarde de la séance en cours (pour reprendre si l'app est fermée)
+const RUN_KEY = 'renfo.run';
+function persistRun() {
+  if (!R || !R.timer) return;
+  try { localStorage.setItem(RUN_KEY, JSON.stringify({ tpl: R.tpl, i: R.i, done: R.doneMap.map(x => [...x]), startedAt: R.startedAt, savedAt: Date.now() })); } catch (e) {}
+}
+function savedRun() { try { const r = JSON.parse(localStorage.getItem(RUN_KEY)); return r && Date.now() - r.savedAt < 24 * 3600e3 ? r : null; } catch (e) { return null; } }
+function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch (e) {} }
+
+function startRun(tpl, resume) {
   if (!tpl || !tpl.items.length) return;
+  clearRun();
   audio.unlock();
   const { steps, items } = buildSteps(tpl);
   if (!steps.some(s => s.type === 'work')) { toast('Séance vide'); return; }
   R = {
     tpl, steps, items, i: 0, startedAt: Date.now(), stepStart: performance.now(), pausedAt: 0, paused: false,
-    lastBeep: null, halfSaid: false, doneSets: items.map(() => 0), timer: null,
+    lastBeep: null, halfSaid: false, doneSets: items.map(() => 0), doneMap: items.map(() => new Set()), timer: null,
   };
+  if (resume && resume.done && resume.done.length === items.length) {
+    R.i = Math.min(resume.i, steps.length - 1);
+    // si on reprend sur un repos, on saute directement à l'effort suivant
+    while (R.i < steps.length - 1 && steps[R.i].type !== 'work') R.i++;
+    R.doneMap = resume.done.map(a => new Set(a)); R.doneSets = R.doneMap.map(x => x.size);
+    R.startedAt = resume.startedAt + (Date.now() - resume.savedAt); // le temps « app fermée » n'est pas compté
+  }
   const el = document.createElement('div'); el.id = 'runner'; document.body.appendChild(el);
   history.pushState({ run: 1 }, '');
   wakeOn();
-  enterStep();
   R.timer = setInterval(tick, 200);
+  enterStep();
 }
 
 const curStep = () => R.steps[R.i];
@@ -499,6 +570,7 @@ function workLabel(st) { const ex = st.ex; return ex.mode === 'time' ? fmtDur(st
 
 function enterStep(silent) {
   const st = curStep(); R.lastBeep = null; R.halfSaid = false;
+  persistRun();
   $('#runner').classList.toggle('rest', st.type === 'rest' || st.type === 'switch' || st.type === 'prep');
   drawRunner(true);
   if (silent) return;
@@ -538,7 +610,8 @@ function tick() {
   drawTimer();
 }
 
-function markDone(st) { if (st.last) R.doneSets[st.ii] = Math.max(R.doneSets[st.ii], st.set); }
+// une série ne compte comme faite que si elle a été réellement terminée (timer à 0 ou « Série faite »)
+function markDone(st) { if (!st.last) return; R.doneMap[st.ii].add(st.set); R.doneSets[st.ii] = R.doneMap[st.ii].size; persistRun(); }
 function advance(silent) {
   if (R.i >= R.steps.length - 1) { finishRun(true); return false; }
   R.i++; R.stepStart = performance.now(); if (R.paused) R.pausedAt = R.stepStart;
@@ -554,32 +627,43 @@ function drawRunner() {
   const ex = show.ex; const it = show.it;
   const phase = { prep: 'Préparation', work: 'Effort', rest: st.between ? 'Repos · exercice suivant' : 'Repos', switch: 'Changement de côté' }[st.type];
   const isReps = st.type === 'work' && !st.dur;
+  const isRest = st.type !== 'work';
   const nxt = st.type === 'work' ? nextWorkAfter(R.i) : null;
   el.innerHTML = `
     <div class="r-top"><button class="iconbtn" id="rClose" aria-label="Quitter">${I.x}</button><div class="prog num">Exercice ${show.ii + 1}/${R.items.length} · <span id="rTot">${fmtT((Date.now() - R.startedAt) / 1000)}</span></div><button class="iconbtn" id="rList" aria-label="Liste" style="font-weight:800;font-size:13px">${doneWork}/${totalWork}</button></div>
     <div class="r-bar"><i style="width:${doneWork / totalWork * 100}%"></i></div>
     <div class="r-main">
       <div class="r-phase" style="${st.type === 'work' ? `color:${CATS[ex.cat].color}` : ''}">${phase}</div>
-      <div class="r-name">${st.type === 'work' ? '' : '<span class="mut" style="font-size:16px;font-weight:600;display:block;margin-bottom:4px">' + (st.type === 'switch' ? 'Ensuite' : 'À suivre') + '</span>'}${esc(ex.name)}</div>
+      <div class="r-name">${st.type === 'work' ? '' : '<span class="mut" style="font-size:16px;font-weight:600;display:block;margin-bottom:4px">' + (st.type === 'switch' ? 'Ensuite' : 'À suivre') + '</span>'}${esc(ex.name)} <button class="ibtn big" id="rInfo" aria-label="Explication">${I.info}</button></div>
       ${it.variation ? `<div class="r-var">${esc(it.variation)}</div>` : ''}
       <div class="r-set num">Série ${show.set}/${show.sets}${show.side ? ' · ' + show.side : ''}${it.weight ? ' · ' + esc(it.weight) + ' kg' : ''}</div>
       <div class="ring"><svg viewBox="0 0 120 120"><circle class="bgc" cx="60" cy="60" r="52"/><circle class="fgc" id="rArc" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="0"/></svg>
-        <div class="ring-in">${isReps ? `<div class="ring-t num">${it.reps}</div><div class="ring-s">répétitions${st.side ? ' / côté' : ''} · <span id="rT">0:00</span></div>` : `<div class="ring-t num" id="rT">${fmtT(st.dur)}</div><div class="ring-s">${st.type === 'work' ? (ex.mode === 'time' ? 'restant' : '') : 'repos'}</div>`}</div></div>
+        <div class="ring-in">${isReps ? `<div class="ring-t num">${it.reps}</div><div class="ring-s">reps${st.side ? ' / côté' : ''}<br><span id="rT" class="num">0:00</span></div>` : `<div class="ring-t num" id="rT">${fmtT(st.dur)}</div><div class="ring-s">${st.type === 'work' ? (ex.mode === 'time' ? 'restant' : '') : 'repos'}</div>`}</div></div>
       <div class="r-note">${st.type === 'work' && ex.note ? esc(ex.note) : ''}</div>
-      ${st.type === 'rest' || st.type === 'prep' ? `<div class="r-adj"><button class="btn sm" data-adj="-15">−15 s</button><button class="btn sm" data-adj="15">+15 s</button></div>` : ''}
     </div>
     ${nxt && st.type === 'work' ? `<div class="r-next"><i class="dot" style="background:${CATS[nxt.ex.cat].color}"></i><div class="nm"><small>Ensuite</small><b>${nxt.ii !== st.ii ? esc(nxt.ex.name) : 'Série ' + nxt.set + '/' + nxt.sets + (nxt.side ? ' · ' + nxt.side : '')}</b></div><span class="small mut num">${R.steps[R.i + 1]?.type === 'rest' ? 'repos ' + fmtShort(R.steps[R.i + 1].dur) : ''}</span></div>` : ''}
-    <div class="r-ctrl">
+    <div class="r-sub">
       <button class="side" id="rPrev" aria-label="Précédent">${I.prev}</button>
-      ${isReps ? `<button class="mainb" id="rDone">${I.check} Série faite</button>` : `<button class="mainb" id="rPause">${R.paused ? I.play + ' Reprendre' : I.pause + ' Pause'}</button>`}
+      ${isRest ? `<button class="side txt" data-adj="-15">−15 s</button><button class="side" id="rPause2" aria-label="Pause">${R.paused ? I.play : I.pause}</button><button class="side txt" data-adj="15">+15 s</button>` : '<span style="flex:1"></span>'}
       <button class="side" id="rNext" aria-label="Suivant">${I.next}</button>
-    </div>`;
+    </div>
+    ${isReps ? `<button class="mainb" id="rMain" data-act="done">${I.check}<span>Série faite</span></button>`
+      : isRest ? `<button class="mainb" id="rMain" data-act="skip">${I.next}<span>${st.type === 'switch' ? 'Côté suivant' : st.type === 'prep' ? 'C\'est parti' : 'Passer le repos'}</span></button>`
+      : `<button class="mainb" id="rMain" data-act="pause">${R.paused ? I.play + '<span>Reprendre</span>' : I.pause + '<span>Pause</span>'}</button>`}`;
   $('#rClose').onclick = async () => { const wasPaused = R.paused; if (!wasPaused) togglePause(); if (await ask('Arrêter la séance ? Ce qui a été fait sera enregistré.', 'Arrêter', true)) finishRun(false); else if (!wasPaused) togglePause(); };
   $('#rPrev').onclick = () => goPrev();
-  $('#rNext').onclick = () => { const s = curStep(); if (s.type === 'work' && !s.dur) markDone(s); if (advance()) enterStep(); };
+  $('#rNext').onclick = () => { if (advance()) enterStep(); }; // passer = non compté comme fait
   $('#rList').onclick = () => showRunList();
-  const p = $('#rPause'); if (p) p.onclick = togglePause;
-  const dn = $('#rDone'); if (dn) dn.onclick = () => { audio.beep(1320, .2); markDone(curStep()); if (advance()) { enterStep(); flash(); } };
+  $('#rInfo').onclick = () => { const wasPaused = R.paused; if (!wasPaused) togglePause(); openInfo(ex, { variation: it.variation, onClose: () => { if (!wasPaused && R && R.paused) togglePause(); } }); };
+  const mainAct = () => {
+    const act = $('#rMain').dataset.act;
+    if (act === 'pause') togglePause();
+    else if (act === 'done') { audio.beep(1320, .2); markDone(curStep()); if (advance()) { enterStep(); flash(); } }
+    else if (act === 'skip') { if (R.paused) togglePause(); if (advance()) { enterStep(); flash(); } }
+  };
+  $('#rMain').onclick = mainAct;
+  $('.ring', el).onclick = mainAct; // l'anneau du timer est aussi une grosse zone de tap
+  const p2 = $('#rPause2'); if (p2) p2.onclick = togglePause;
   $$('[data-adj]', el).forEach(b => b.onclick = () => { const s = curStep(); const d = +b.dataset.adj; s.dur = Math.max(1, s.dur + d); if (d < 0 && s.dur - elapsed() < 1) s.dur = Math.ceil(elapsed()) + 1; drawTimer(); });
   drawTimer();
 }
@@ -601,7 +685,8 @@ function togglePause() {
   if (R.paused) { R.stepStart += performance.now() - R.pausedAt; R.paused = false; }
   else { R.pausedAt = performance.now(); R.paused = true; try { speechSynthesis.cancel(); } catch (e) {} }
   $('#runner').classList.toggle('paused', R.paused);
-  const p = $('#rPause'); if (p) p.innerHTML = R.paused ? I.play + ' Reprendre' : I.pause + ' Pause';
+  const m = $('#rMain'); if (m && m.dataset.act === 'pause') m.innerHTML = R.paused ? I.play + '<span>Reprendre</span>' : I.pause + '<span>Pause</span>';
+  const p2 = $('#rPause2'); if (p2) p2.innerHTML = R.paused ? I.play : I.pause;
 }
 function goPrev() {
   // si on est dans les 3 premières secondes, reculer ; sinon redémarrer l'étape
@@ -620,7 +705,7 @@ function showRunList() {
   }).join('')}</div>`;
   sh.body.onclick = e => {
     const r = e.target.closest('[data-go]'); if (!r) return;
-    const ii = +r.dataset.go; const k = R.steps.findIndex(s => s.type === 'work' && s.ii === ii && s.set === R.doneSets[ii] + 1) ;
+    const ii = +r.dataset.go; const k = R.steps.findIndex(s => s.type === 'work' && s.ii === ii && !R.doneMap[ii].has(s.set));
     R.i = k >= 0 ? k : R.steps.findIndex(s => s.type === 'work' && s.ii === ii);
     R.stepStart = performance.now(); R.paused = false; $('#runner').classList.remove('paused');
     sh.close(); enterStep();
@@ -631,7 +716,7 @@ function showRunList() {
 
 function finishRun(completed) {
   if (!R) return;
-  clearInterval(R.timer); wakeOff();
+  clearInterval(R.timer); wakeOff(); clearRun();
   const duration = Math.round((Date.now() - R.startedAt) / 1000);
   const total = R.items.reduce((a, it) => a + it.sets, 0);
   const done = R.doneSets.reduce((a, n) => a + n, 0);
@@ -640,7 +725,7 @@ function finishRun(completed) {
     items: R.items.map((it, ii) => { const ex = exById(it.exId); return { name: ex.name, cat: ex.cat, variation: it.variation, weight: it.weight, sets: it.sets, done: R.doneSets[ii], summary: itemSummary(it, ex) }; }),
   };
   const el = $('#runner'); el.classList.remove('rest', 'paused');
-  if (done === 0 && !completed) { el.remove(); R = null; return; }
+  if (done === 0 && !completed) { el.remove(); R = null; render(); return; }
   S.history.push(entry); save();
   if (completed) speak('Séance terminée. Bravo !');
   el.innerHTML = `<div class="done">
@@ -656,7 +741,9 @@ function finishRun(completed) {
   R.timer = null;
 }
 
+window.addEventListener('pagehide', persistRun);
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') persistRun();
   if (document.visibilityState === 'visible' && R && R.timer) { wakeOn(); try { audio.ctx && audio.ctx.resume(); } catch (e) {} tick(); }
 });
 window.addEventListener('popstate', () => { if (R && R.timer) { history.pushState({ run: 1 }, ''); } });
@@ -664,6 +751,11 @@ window.addEventListener('popstate', () => { if (R && R.timer) { history.pushStat
 // ───────────────────────── Boot
 load();
 render();
+try {
+  const prev = localStorage.getItem('renfo.version');
+  if (prev && prev !== window.APP_VERSION) setTimeout(() => toast(`Mis à jour : v${window.APP_VERSION} (voir Réglages)`), 600);
+  localStorage.setItem('renfo.version', window.APP_VERSION);
+} catch (e) {}
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__renfo = { get S() { return S; }, get R() { return R; } };
 })();
