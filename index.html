@@ -116,8 +116,19 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
 .stp.big .ctl{height:46px}
 
 /* Builder items */
-.item{background:var(--card);border-radius:var(--r);padding:12px 12px 12px 15px;position:relative;overflow:hidden}
-.item:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.item{background:var(--card);border-radius:var(--r);padding:12px 12px 12px 40px;position:relative;transition:transform .18s ease}
+.item:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);border-radius:var(--r) 0 0 var(--r)}
+.grip{position:absolute;left:4px;top:0;bottom:0;width:34px;display:flex;align-items:center;justify-content:center;color:var(--dim);touch-action:none;cursor:grab}
+.grip svg{width:20px;height:20px}
+.item.lifting{z-index:5;transition:none;box-shadow:0 14px 34px rgba(0,0,0,.55);background:var(--card2)}
+.item.lifting .grip{color:var(--acc)}
+.list.dragging .item:not(.lifting){transition:transform .18s ease}
+.item.incirc{box-shadow:inset 0 0 0 1.5px rgba(212,255,58,.35)}
+.item.linked:after{content:"";position:absolute;left:50%;bottom:-11px;width:4px;height:12px;margin-left:-2px;background:var(--acc);border-radius:2px;z-index:1}
+.list.dragging .item.linked:after{display:none}
+.circ-tag{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--acc);text-transform:uppercase;letter-spacing:.05em;margin:-2px 0 8px}
+.circ-tag svg{width:14px;height:14px}
+.item-tools button.on{background:var(--acc);color:var(--acc-ink)}
 .item-top{display:flex;align-items:flex-start;gap:8px;margin-bottom:10px}
 .item-top .nm{flex:1;min-width:0}
 .item-top .nm b{display:block;font-size:16px;font-weight:700;line-height:1.25}
@@ -243,8 +254,9 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
   </nav>
 </div>
 <div id="layer"></div>
-<script src="version.js"></script>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script>window.HTML_VERSION = '1.4.1';</script>
+<script src="version.js?v=1.4.1"></script>
+<script src="data.js?v=1.4.1"></script>
+<script src="app.js?v=1.4.1"></script>
 </body>
 </html>

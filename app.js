@@ -25,6 +25,8 @@ const I = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 13.5a4 4 0 0 0 5.7.3l3-3a4 4 0 0 0-5.7-5.6l-1.6 1.6"/><path d="M14 10.5a4 4 0 0 0-5.7-.3l-3 3a4 4 0 0 0 5.7 5.6l1.6-1.6"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
 };
 
@@ -183,6 +185,13 @@ function renderSessions() {
   };
 }
 
+// Circuits : des exercices consécutifs liés (item.link = lié au suivant) s'enchaînent en tours
+function groupsOf(items) {
+  const g = []; let cur = [];
+  items.forEach((it, i) => { cur.push(i); if (!it.link || i === items.length - 1) { g.push(cur); cur = []; } });
+  return g;
+}
+
 function resumeBanner() {
   const r = savedRun(); if (!r || R) return '';
   const nDone = r.done.reduce((a, x) => a + x.length, 0), nTot = r.tpl.items.reduce((a, it) => a + it.sets, 0);
@@ -205,24 +214,31 @@ function openBuilder(tpl) {
     foot: true,
   });
   const draw = () => {
+    if (d.items.length) d.items[d.items.length - 1].link = false;
+    const circ = {}; let nCirc = 0;
+    groupsOf(d.items).forEach(g => { if (g.length > 1) { nCirc++; const rounds = Math.max(...g.map(k => d.items[k].sets)); g.forEach((k, pos) => circ[k] = { n: nCirc, first: pos === 0, last: pos === g.length - 1, rounds, len: g.length }); } });
     const items = d.items.map((it, i) => {
       const ex = exById(it.exId);
-      if (!ex) return `<div class="item" style="--c:var(--danger)"><div class="item-top"><div class="nm"><b>Exercice supprimé</b></div><div class="item-tools"><button data-a="del" data-i="${i}">${I.trash}</button></div></div></div>`;
+      if (!ex) return `<div class="item" style="--c:var(--danger)" data-i="${i}"><div class="grip">${I.grip}</div><div class="item-top"><div class="nm"><b>Exercice supprimé</b></div><div class="item-tools"><button data-a="del" data-i="${i}">${I.trash}</button></div></div></div>`;
+      const ci = circ[i];
       const c = CATS[ex.cat].color;
       const varSel = ex.variations.length ? `<select class="inp" data-var="${i}"><option value="">Variante : standard</option>${ex.variations.map(v => `<option ${v === it.variation ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<div></div>`;
-      return `<div class="item" style="--c:${c}" data-i="${i}">
+      return `<div class="item ${it.link ? 'linked' : ''} ${ci ? 'incirc' : ''}" style="--c:${c}" data-i="${i}">
+        <div class="grip" aria-label="Déplacer">${I.grip}</div>
+        ${ci && ci.first ? `<div class="circ-tag">${I.link} Circuit ${ci.n} · ${ci.rounds} tour${ci.rounds > 1 ? 's' : ''} · ${ci.len} exos en alternance</div>` : ''}
         <div class="item-top"><div class="nm" data-info="${i}" style="cursor:pointer"><b>${esc(ex.name)} <span class="ibtn">${I.info}</span></b><span>${CATS[ex.cat].label} · ${esc(ex.zone)}${ex.uni ? ' · unilatéral' : ''}</span></div>
-          <div class="item-tools"><button data-a="up" data-i="${i}" aria-label="Monter">${I.up}</button><button data-a="down" data-i="${i}" aria-label="Descendre">${I.down}</button><button data-a="dup" data-i="${i}" aria-label="Dupliquer">${I.dup}</button><button data-a="del" data-i="${i}" aria-label="Supprimer">${I.trash}</button></div></div>
+          <div class="item-tools">${i < d.items.length - 1 ? `<button data-a="link" data-i="${i}" class="${it.link ? 'on' : ''}" aria-label="Enchaîner avec le suivant">${I.link}</button>` : ''}<button data-a="dup" data-i="${i}" aria-label="Dupliquer">${I.dup}</button><button data-a="del" data-i="${i}" aria-label="Supprimer">${I.trash}</button></div></div>
         <div class="item-grid">
-          ${stepperHTML(i + ':sets', 'Séries', it.sets)}
+          ${stepperHTML(i + ':sets', ci ? 'Tours' : 'Séries', it.sets)}
           ${ex.mode === 'time' ? stepperHTML(i + ':duration', ex.uni ? 'Durée/côté' : 'Durée', fmtT(it.duration)) : stepperHTML(i + ':reps', ex.uni ? 'Reps/côté' : 'Reps', it.reps)}
-          ${stepperHTML(i + ':rest', 'Repos', fmtT(it.rest))}
+          ${stepperHTML(i + ':rest', it.link ? 'Transition' : ci ? 'Repos/tour' : 'Repos', fmtT(it.rest))}
         </div>
         <div class="item-extra">${varSel}<input class="inp num" data-w="${i}" inputmode="decimal" placeholder="kg" value="${esc(it.weight)}"></div>
       </div>`;
     }).join('');
     sh.body.innerHTML = `<input class="inp title-inp" id="bName" placeholder="Nom de la séance" value="${esc(d.name)}">
-      <div class="list" style="margin-top:16px">${items || '<div class="empty">Ajoute des exercices pour composer ta séance.</div>'}</div>
+      ${d.items.length > 1 ? `<p class="small mut" style="margin:12px 2px 0;line-height:1.4">Glisse ${I.grip.replace('<svg', '<svg width="14" height="14" style="vertical-align:-2px"')} pour réordonner · ${I.link.replace('<svg', '<svg width="14" height="14" style="vertical-align:-2px"')} pour enchaîner un exo avec le suivant en circuit (séries en alternance).</p>` : ''}
+      <div class="list" id="bList" style="margin-top:12px">${items || '<div class="empty">Ajoute des exercices pour composer ta séance.</div>'}</div>
       <button class="btn block" id="bAdd" style="margin-top:14px;border:1.5px dashed var(--line);background:transparent">${I.plus.replace('<svg', '<svg width="20" height="20"')} Ajouter des exercices</button>
       ${!isNew ? `<div style="display:flex;gap:10px;margin-top:28px"><button class="btn sm" id="bCopy">${I.dup.replace('<svg', '<svg width="16"')} Dupliquer la séance</button><button class="btn sm danger" id="bDel">Supprimer</button></div>` : ''}`;
     sh.foot.innerHTML = `<div style="flex:1"><div class="small mut">Durée estimée</div><b class="num" style="font-size:18px">${d.items.length ? '~' + fmtDur(Math.round(tplTime(d) / 60) * 60) : '—'}</b></div><button class="btn acc" id="bRun" ${d.items.length ? '' : 'disabled style="opacity:.4"'}>${I.play.replace('<svg', '<svg width="18" height="18"')} Lancer</button>`;
@@ -243,16 +259,69 @@ function openBuilder(tpl) {
     const inf = e.target.closest('[data-info]'); if (inf) { const it = d.items[+inf.dataset.info]; openInfo(exById(it.exId), { variation: it.variation }); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const i = +b.dataset.i, a = b.dataset.a;
-    if (a === 'up' && i > 0) [d.items[i - 1], d.items[i]] = [d.items[i], d.items[i - 1]];
-    if (a === 'down' && i < d.items.length - 1) [d.items[i + 1], d.items[i]] = [d.items[i], d.items[i + 1]];
-    if (a === 'dup') d.items.splice(i + 1, 0, clone(d.items[i]));
-    if (a === 'del') d.items.splice(i, 1);
+    if (a === 'link') {
+      const it = d.items[i]; it.link = !it.link;
+      if (it.link && it.rest > 20) { it.rest = 15; toast('Transition vers l\'exo suivant : 15 s'); }
+      refreshFoot();
+    }
+    if (a === 'dup') { const c = clone(d.items[i]); c.link = false; d.items.splice(i + 1, 0, c); }
+    if (a === 'del') { if (i > 0 && !d.items[i].link) d.items[i - 1].link = false; d.items.splice(i, 1); } // supprimer la fin d'un circuit le referme
     draw();
   });
   sh.body.addEventListener('change', e => {
     if (e.target.dataset.var !== undefined) d.items[+e.target.dataset.var].variation = e.target.value;
   });
   sh.body.addEventListener('input', e => { if (e.target.dataset.w !== undefined) d.items[+e.target.dataset.w].weight = e.target.value; });
+  // ── Glisser-déposer via la poignée à gauche
+  let drag = null;
+  sh.body.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.grip'); if (!g) return;
+    e.preventDefault();
+    const el = g.closest('.item'); const list = $('#bList', sh.body);
+    const els = $$('.item', list); const from = els.indexOf(el);
+    const body = sh.body;
+    const tops = els.map(x => x.offsetTop), hs = els.map(x => x.offsetHeight);
+    drag = { el, els, from, to: from, startY: e.clientY + body.scrollTop, lastY: e.clientY, tops, hs, h: hs[from] + 10, id: e.pointerId, raf: 0 };
+    try { g.setPointerCapture(e.pointerId); } catch (_) {}
+    el.classList.add('lifting'); list.classList.add('dragging');
+    if (navigator.vibrate) navigator.vibrate(10);
+    const loop = () => {
+      if (!drag) return;
+      const r = body.getBoundingClientRect();
+      if (drag.lastY < r.top + 70) body.scrollTop -= 9; else if (drag.lastY > r.bottom - 70) body.scrollTop += 9;
+      move(drag.lastY); drag.raf = requestAnimationFrame(loop);
+    };
+    drag.raf = requestAnimationFrame(loop);
+  });
+  const move = y => {
+    const dy = y + sh.body.scrollTop - drag.startY;
+    drag.el.style.transform = `translateY(${dy}px) scale(1.02)`;
+    const center = drag.tops[drag.from] + drag.hs[drag.from] / 2 + dy;
+    let to = 0; drag.els.forEach((x, k) => { if (k !== drag.from && center > drag.tops[k] + drag.hs[k] / 2) to++; });
+    drag.to = to;
+    drag.els.forEach((x, k) => {
+      if (k === drag.from) return;
+      let sh2 = 0;
+      if (drag.from < to && k > drag.from && k <= to) sh2 = -drag.h;
+      if (drag.from > to && k >= to && k < drag.from) sh2 = drag.h;
+      x.style.transform = sh2 ? `translateY(${sh2}px)` : '';
+    });
+  };
+  sh.body.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { drag.lastY = e.clientY; } });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    cancelAnimationFrame(drag.raf);
+    const { from, to } = drag; drag = null;
+    if (from !== to) {
+      if (from > 0 && !d.items[from].link) d.items[from - 1].link = false; // il était le dernier de son circuit
+      const [it] = d.items.splice(from, 1);
+      it.link = false; // l'exo déplacé quitte son circuit (il rejoint celui où on le dépose)
+      d.items.splice(to, 0, it);
+    }
+    draw();
+  };
+  sh.body.addEventListener('pointerup', endDrag);
+  sh.body.addEventListener('pointercancel', endDrag);
   bindSteppers(sh.body, (key, dir) => {
     const [i, f] = key.split(':'); const it = d.items[+i];
     if (f === 'sets') it.sets = Math.max(1, Math.min(20, it.sets + dir));
@@ -423,7 +492,7 @@ function openHistory(x) {
 function renderSettings() {
   const st = S.settings;
   const sw = (k, t, sub) => `<div class="setrow"><div><b style="font-weight:600">${t}</b>${sub ? `<div class="small mut">${sub}</div>` : ''}</div><label class="switch"><input type="checkbox" data-set="${k}" ${st[k] ? 'checked' : ''}><span></span></label></div>`;
-  view.innerHTML = `<div class="vhead"><div><h1>Réglages</h1></div></div>
+  view.innerHTML = `<div class="vhead"><div><h1>Réglages</h1><div class="sub">Renfo <b style="color:var(--acc)">v${esc(window.APP_VERSION)}</b> · ${esc((window.APP_CHANGELOG || [])[0]?.d || '')}</div></div></div>
     <div class="sect">Pendant la séance</div>
     <div class="group">${sw('voice', 'Annonces vocales', 'Exercice suivant, repos, changement de côté')}${sw('beep', 'Bips 3-2-1', 'Fin de chaque timer')}${sw('announceHalf', 'Annonce mi-parcours', 'Pour les efforts de 40 s et plus')}${sw('wake', 'Écran toujours allumé', 'Pendant la séance uniquement')}
       <div class="setrow"><div><b style="font-weight:600">Préparation</b><div class="small mut">Avant le 1er exercice</div></div><div style="width:140px">${stepperHTML('prep', '', fmtT(st.prep))}</div></div>
@@ -440,6 +509,7 @@ function renderSettings() {
     <div class="group">
       <div class="setrow"><div><b style="font-weight:600">Exporter mes données</b><div class="small mut">Fichier JSON (exercices, séances, historique)</div></div><button class="btn sm" id="exp">Exporter</button></div>
       <div class="setrow"><div><b style="font-weight:600">Importer</b><div class="small mut">Remplace les données actuelles</div></div><button class="btn sm" id="imp">Importer</button><input type="file" id="impF" accept="application/json,.json" class="hidden"></div>
+      <div class="setrow"><div><b style="font-weight:600">Forcer la mise à jour</b><div class="small mut">Recharge la dernière version (données conservées)</div></div><button class="btn sm" id="forceUpd">Mettre à jour</button></div>
       <div class="setrow"><div><b style="font-weight:600;color:var(--danger)">Tout réinitialiser</b></div><button class="btn sm danger" id="reset">Effacer</button></div>
     </div>
     <div class="sect">Nouveautés</div>
@@ -463,6 +533,7 @@ function renderSettings() {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde Renfo' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+  $('#forceUpd').onclick = forceUpdate;
   $('#imp').onclick = () => $('#impF').click();
   $('#impF').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -511,20 +582,41 @@ function buildSteps(tpl) {
   const steps = [];
   const items = tpl.items.filter(it => exById(it.exId));
   if (S.settings.prep) steps.push({ type: 'prep', dur: S.settings.prep });
-  items.forEach((it, ii) => {
-    const ex = exById(it.exId);
-    for (let s = 1; s <= it.sets; s++) {
-      const base = { ii, ex, it, set: s, sets: it.sets };
-      if (ex.uni && ex.mode === 'time') {
-        steps.push({ ...base, type: 'work', side: 'Côté gauche', dur: it.duration });
-        if (S.settings.switchSide) steps.push({ ...base, type: 'switch', dur: S.settings.switchSide });
-        steps.push({ ...base, type: 'work', side: 'Côté droit', dur: it.duration, last: true });
-      } else {
-        steps.push({ ...base, type: 'work', side: ex.uni ? 'Chaque côté' : '', dur: ex.mode === 'time' ? it.duration : 0, last: true });
-      }
-      const isLast = ii === items.length - 1 && s === it.sets;
-      if (!isLast && it.rest > 0) steps.push({ ...base, type: 'rest', dur: it.rest, between: s === it.sets });
+  const pushWork = (base) => {
+    const { ex, it } = base;
+    if (ex.uni && ex.mode === 'time') {
+      steps.push({ ...base, type: 'work', side: 'Côté gauche', dur: it.duration });
+      if (S.settings.switchSide) steps.push({ ...base, type: 'switch', dur: S.settings.switchSide });
+      steps.push({ ...base, type: 'work', side: 'Côté droit', dur: it.duration, last: true });
+    } else {
+      steps.push({ ...base, type: 'work', side: ex.uni ? 'Chaque côté' : '', dur: ex.mode === 'time' ? it.duration : 0, last: true });
     }
+  };
+  const rest = (base, dur) => { if (dur > 0) steps.push({ ...base, type: 'rest', dur }); };
+  groupsOf(items).forEach(g => {
+    if (g.length === 1) {
+      const ii = g[0], it = items[ii], ex = exById(it.exId);
+      for (let s = 1; s <= it.sets; s++) { const base = { ii, ex, it, set: s, sets: it.sets }; pushWork(base); rest(base, it.rest); }
+    } else {
+      // circuit : exo1, exo2, …, repos, puis tour suivant
+      const rounds = Math.max(...g.map(k => items[k].sets));
+      const roundRest = items[g[g.length - 1]].rest;
+      for (let r = 1; r <= rounds; r++) {
+        const inRound = g.filter(k => items[k].sets >= r);
+        inRound.forEach((ii, pos) => {
+          const it = items[ii], base = { ii, ex: exById(it.exId), it, set: r, sets: rounds, circ: { pos: g.indexOf(ii) + 1, len: g.length } };
+          pushWork(base);
+          rest(base, pos === inRound.length - 1 ? roundRest : it.rest);
+        });
+      }
+    }
+  });
+  while (steps.length && steps[steps.length - 1].type === 'rest') steps.pop();
+  // annonces : nom de l'exo quand on change d'exo ; repos « entre exos » quand le suivant est différent
+  let prevW = null;
+  steps.forEach((st, k) => {
+    if (st.type === 'work') { st.annName = !prevW || prevW.ii !== st.ii; prevW = st; }
+    if (st.type === 'rest') { const nx = steps.slice(k + 1).find(x => x.type === 'work'); st.between = !!nx && nx.ii !== st.ii; }
   });
   return { steps, items };
 }
@@ -578,7 +670,7 @@ function enterStep(silent) {
   else if (st.type === 'work') {
     const v = st.it.variation ? `, ${st.it.variation}` : '';
     if (st.side === 'Côté droit') speak('Côté droit.');
-    else speak(`${st.set === 1 ? st.ex.name + v + '. ' : ''}Série ${st.set} sur ${st.sets}. ${workLabel(st)}${st.side === 'Côté gauche' ? ', côté gauche' : st.side ? ', chaque côté' : ''}.`);
+    else speak(`${st.annName ? st.ex.name + v + '. ' : ''}${st.circ ? 'Tour' : 'Série'} ${st.set} sur ${st.sets}. ${workLabel(st)}${st.side === 'Côté gauche' ? ', côté gauche' : st.side ? ', chaque côté' : ''}.`);
   }
   else if (st.type === 'switch') speak('Changez de côté.');
   else if (st.type === 'rest') { const n = nextWorkAfter(R.i); speak(`Repos, ${fmtDur(st.dur)}.${n && n.ii !== st.ii ? ' Ensuite : ' + n.ex.name + '.' : ''}`); }
@@ -636,7 +728,7 @@ function drawRunner() {
       <div class="r-phase" style="${st.type === 'work' ? `color:${CATS[ex.cat].color}` : ''}">${phase}</div>
       <div class="r-name">${st.type === 'work' ? '' : '<span class="mut" style="font-size:16px;font-weight:600;display:block;margin-bottom:4px">' + (st.type === 'switch' ? 'Ensuite' : 'À suivre') + '</span>'}${esc(ex.name)} <button class="ibtn big" id="rInfo" aria-label="Explication">${I.info}</button></div>
       ${it.variation ? `<div class="r-var">${esc(it.variation)}</div>` : ''}
-      <div class="r-set num">Série ${show.set}/${show.sets}${show.side ? ' · ' + show.side : ''}${it.weight ? ' · ' + esc(it.weight) + ' kg' : ''}</div>
+      <div class="r-set num">${show.circ ? `Tour ${show.set}/${show.sets} · Circuit ${show.circ.pos}/${show.circ.len}` : `Série ${show.set}/${show.sets}`}${show.side ? ' · ' + show.side : ''}${it.weight ? ' · ' + esc(it.weight) + ' kg' : ''}</div>
       <div class="ring"><svg viewBox="0 0 120 120"><circle class="bgc" cx="60" cy="60" r="52"/><circle class="fgc" id="rArc" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="0"/></svg>
         <div class="ring-in">${isReps ? `<div class="ring-t num">${it.reps}</div><div class="ring-s">reps${st.side ? ' / côté' : ''}<br><span id="rT" class="num">0:00</span></div>` : `<div class="ring-t num" id="rT">${fmtT(st.dur)}</div><div class="ring-s">${st.type === 'work' ? (ex.mode === 'time' ? 'restant' : '') : 'repos'}</div>`}</div></div>
       <div class="r-note">${st.type === 'work' && ex.note ? esc(ex.note) : ''}</div>
@@ -748,14 +840,30 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('popstate', () => { if (R && R.timer) { history.pushState({ run: 1 }, ''); } });
 
+// Vide les caches et recharge (les données localStorage sont conservées)
+async function forceUpdate() {
+  toast('Mise à jour…');
+  try { const regs = await navigator.serviceWorker?.getRegistrations() || []; await Promise.all(regs.map(r => r.unregister())); } catch (e) {}
+  try { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); } catch (e) {}
+  location.replace(location.pathname + '?u=' + Date.now());
+}
+
 // ───────────────────────── Boot
 load();
 render();
+if (location.search.includes('u=')) history.replaceState(null, '', location.pathname);
 try {
   const prev = localStorage.getItem('renfo.version');
   if (prev && prev !== window.APP_VERSION) setTimeout(() => toast(`Mis à jour : v${window.APP_VERSION} (voir Réglages)`), 600);
   localStorage.setItem('renfo.version', window.APP_VERSION);
 } catch (e) {}
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+}
+// Garde-fou : si la page et les scripts ne sont pas de la même version, on force la mise à jour (une seule fois)
+if (window.HTML_VERSION && window.HTML_VERSION !== window.APP_VERSION) {
+  if (!sessionStorage.getItem('renfo.fixed')) { sessionStorage.setItem('renfo.fixed', '1'); forceUpdate(); }
+  else toast('Mise à jour incomplète : Réglages → Forcer la mise à jour');
+}
 window.__renfo = { get S() { return S; }, get R() { return R; } };
 })();

@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   // délai max 2,5 s : si le réseau traîne (salle de sport…), on sert le cache
   const timeout = new Promise((_, rej) => setTimeout(() => rej('timeout'), 2500));
   e.respondWith(
-    Promise.race([fetch(e.request), timeout]).then(res => {
+    Promise.race([fetch(e.request, { cache: 'no-cache' }), timeout])  // no-cache : revalide toujours auprès du serveur.then(res => {
       if (res.ok && new URL(e.request.url).origin === location.origin) {
         const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy));
       }
